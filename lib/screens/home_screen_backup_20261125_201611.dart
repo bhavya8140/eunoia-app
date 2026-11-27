@@ -1,0 +1,1060 @@
+
+import 'package:flutter/material.dart';
+
+import '../models/user_model.dart';
+import '../models/workspace_model.dart';
+import '../models/channel_model.dart';
+import '../services/workspace_service.dart';
+import '../services/channel_service.dart';
+import 'channel_chat_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  final UserModel user;
+  final VoidCallback onLogout;
+
+  const HomeScreen({
+    super.key,
+    required this.user,
+    required this.onLogout,
+  });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  List<WorkspaceModel> _workspaces = [];
+  List<ChannelModel> _channels = [];
+
+  bool _loading = true;
+  bool _creating = false;
+  bool _loadingChannels = false;
+  bool _creatingChannel = false;
+  bool _addingMember = false;
+
+
+
+  String? _error;
+  String? _channelError;
+  String? _selectedWorkspaceId;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadWorkspaces();
+  }
+
+  // -------------------------------------------------------
+  // WORKSPACES
+  // -------------------------------------------------------
+
+  Future<void> _loadWorkspaces() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final result = await WorkspaceService.getWorkspaces();
+
+      if (!mounted) return;
+
+      final selectedStillExists = _selectedWorkspaceId != null &&
+          result.any((w) => w.id == _selectedWorkspaceId);
+
+      setState(() {
+        _workspaces = result;
+        _loading = false;
+
+        if (!selectedStillExists) {
+          _selectedWorkspaceId = null;
+          _channels = [];
+        }
+      });
+
+      if (selectedStillExists) {
+        await _loadChannels(_selectedWorkspaceId!);
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  Future<void> _showCreateWorkspaceDialog() async {
+    final nameController = TextEditingController();
+    final descriptionController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Create workspace'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    maxLength: 100,
+                    decoration: const InputDecoration(
+                      labelText: 'Workspace name',
+                      hintText: 'Example: My Team',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().length < 2) {
+                        return 'Enter at least 2 characters.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: descriptionController,
+                    maxLength: 1000,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Description (optional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              child: const Text('Create'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      await _createWorkspace(
+        nameController.text,
+        descriptionController.text,
+      );
+    }
+
+    nameController.dispose();
+    descriptionController.dispose();
+  }
+
+  Future<void> _createWorkspace(String name, String description) async {
+    setState(() => _creating = true);
+
+    try {
+      final workspace = await WorkspaceService.createWorkspace(
+        name: name,
+        description: description,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _workspaces = [workspace, ..._workspaces];
+        _selectedWorkspaceId = workspace.id;
+        _channels = [];
+        _creating = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Workspace created successfully.')),
+      );
+
+      await _loadChannels(workspace.id);
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _creating = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
+  }
+
+  void _selectWorkspace(WorkspaceModel workspace) {
+    setState(() {
+      _selectedWorkspaceId = workspace.id;
+      _channels = [];
+      _channelError = null;
+    });
+
+    _loadChannels(workspace.id);
+  }
+
+  Widget _buildWorkspaceCard(WorkspaceModel workspace) {
+    final selected = _selectedWorkspaceId == workspace.id;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: selected ? 2 : 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: selected
+              ? const Color(0xFF7054A3)
+              : Colors.grey.shade300,
+          width: selected ? 2 : 1,
+        ),
+      ),
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 8,
+            ),
+            leading: CircleAvatar(
+              backgroundColor: const Color(0xFFE9E0F5),
+              child: Text(
+                workspace.name[0].toUpperCase(),
+                style: const TextStyle(
+                  color: Color(0xFF7054A3),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            title: Text(
+              workspace.name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (workspace.description != null &&
+                    workspace.description!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(workspace.description!),
+                  ),
+                const SizedBox(height: 6),
+                Text(
+                  'Role: ${workspace.role}',
+                  style: const TextStyle(
+                    color: Color(0xFF7054A3),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  '${workspace.memberCount} team members',
+                  style: TextStyle(color: Colors.grey.shade700),
+                ),
+              ],
+            ),
+            trailing: Icon(
+              selected ? Icons.check_circle : Icons.arrow_forward_ios,
+              color: const Color(0xFF7054A3),
+              size: selected ? 23 : 18,
+            ),
+            onTap: () => _selectWorkspace(workspace),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(
+              left: 12,
+              right: 12,
+              bottom: 8,
+            ),
+            child: Row(
+              children: [
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () => _confirmLeaveWorkspace(workspace),
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                  icon: const Icon(Icons.exit_to_app),
+                  label: const Text('Exit group'),
+                ),
+                if (workspace.role.toLowerCase() == 'owner')
+                  IconButton(
+                    tooltip: 'Delete group',
+                    onPressed: () => _confirmDeleteWorkspace(workspace),
+                    icon: const Icon(Icons.delete_outline),
+                    color: Colors.red,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWorkspaceSection() {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.all(30),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_error != null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              const Icon(Icons.error_outline, color: Colors.red, size: 36),
+              const SizedBox(height: 10),
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _loadWorkspaces,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_workspaces.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            children: [
+              Icon(
+                Icons.workspaces_outline,
+                size: 48,
+                color: Colors.grey.shade500,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'No workspaces yet',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Create your first workspace to start collaborating.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: _workspaces.map(_buildWorkspaceCard).toList(),
+    );
+  }
+
+
+  // -------------------------------------------------------
+  // WORKSPACE MEMBERS
+  // -------------------------------------------------------
+
+  // -------------------------------------------------------
+  // EXIT WORKSPACE
+  // -------------------------------------------------------
+
+  Future<void> _confirmLeaveWorkspace(WorkspaceModel workspace) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Exit group?'),
+          content: Text(
+            'Are you sure you want to leave ${workspace.name}? '
+            'You will lose access to its channels.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Exit group'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await WorkspaceService.leaveWorkspace(
+        workspaceId: workspace.id,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _workspaces.removeWhere((item) => item.id == workspace.id);
+
+        if (_selectedWorkspaceId == workspace.id) {
+          _selectedWorkspaceId = null;
+          _channels = [];
+          _channelError = null;
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('You left ${workspace.name}.')),
+      );
+
+      await _loadWorkspaces();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteWorkspace(WorkspaceModel workspace) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete group?'),
+        content: Text('Permanently delete ${workspace.name} and its channels and messages? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete group'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await WorkspaceService.deleteWorkspace(workspaceId: workspace.id);
+      if (!mounted) return;
+      setState(() {
+        _workspaces.removeWhere((w) => w.id == workspace.id);
+        if (_selectedWorkspaceId == workspace.id) {
+          _selectedWorkspaceId = null;
+          _channels = [];
+          _channelError = null;
+        }
+      });
+      await _loadWorkspaces();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Group deleted.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  // CHANNEL MEMBERS
+  // -------------------------------------------------------
+
+  Future<void> _showAddChannelMemberDialog(ChannelModel channel) async {
+    final formKey = GlobalKey<FormState>();
+    String email = '';
+
+    final enteredEmail = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text('Add member to #${channel.name}'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              autofocus: true,
+              maxLength: 254,
+              decoration: const InputDecoration(
+                labelText: 'Member Gmail / Email',
+                hintText: 'Example: madhu@gmail.com',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.email_outlined),
+              ),
+              onChanged: (value) {
+                email = value.trim();
+              },
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Enter an email address.';
+                }
+                final emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                if (!emailPattern.hasMatch(value.trim())) {
+                  return 'Enter a valid email address.';
+                }
+                return null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, email);
+                }
+              },
+              child: const Text('Add to channel'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (enteredEmail != null &&
+        enteredEmail.isNotEmpty &&
+        mounted) {
+      await _addChannelMember(channel, enteredEmail);
+    }
+  }
+
+  Future<void> _addChannelMember(
+    ChannelModel channel,
+    String email,
+  ) async {
+    setState(() => _addingMember = true);
+
+    try {
+      final result = await ChannelService.addMember(
+        workspaceId: channel.workspaceId,
+        channelId: channel.id,
+        email: email,
+      );
+
+      if (!mounted) return;
+
+      setState(() => _addingMember = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${result['username'] ?? email} added to #${channel.name}.',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      await _loadChannels(channel.workspaceId);
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _addingMember = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
+  }
+
+  // -------------------------------------------------------
+  Future<void> _showChannelMembers(ChannelModel channel) async {
+    try {
+      final members = await ChannelService.getMembers(
+        workspaceId: channel.workspaceId,
+        channelId: channel.id,
+      );
+      if (!mounted) return;
+      final isOwner = _workspaces.any((w) => w.id == channel.workspaceId && w.role.toLowerCase() == 'owner');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('#${channel.name} members'),
+          content: SizedBox(
+            width: 420,
+            child: members.isEmpty
+                ? const Text('No members in this channel.')
+                : ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: members.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final member = members[index];
+                      final display = (member['display_name'] ?? member['username'] ?? 'Member').toString();
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(display),
+                        subtitle: Text('@${member['username'] ?? ''}'),
+                        trailing: isOwner
+                            ? IconButton(
+                                tooltip: 'Remove from channel',
+                                icon: const Icon(Icons.person_remove_alt_1, color: Colors.red),
+                                onPressed: () async {
+                                  final ok = await showDialog<bool>(
+                                    context: dialogContext,
+                                    builder: (c) => AlertDialog(
+                                      title: const Text('Remove member?'),
+                                      content: Text('Remove $display from #${channel.name}?'),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                                        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+                                      ],
+                                    ),
+                                  );
+                                  if (ok != true) return;
+                                  try {
+                                    await ChannelService.removeMember(
+                                      workspaceId: channel.workspaceId,
+                                      channelId: channel.id,
+                                      userId: member['id'].toString(),
+                                    );
+                                    if (dialogContext.mounted) Navigator.pop(dialogContext);
+                                    if (mounted) await _showChannelMembers(channel);
+                                  } catch (e) {
+                                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                                  }
+                                },
+                              )
+                            : null,
+                      );
+                    },
+                  ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  // CHANNELS
+  // -------------------------------------------------------
+
+  Future<void> _loadChannels(String workspaceId) async {
+    setState(() {
+      _loadingChannels = true;
+      _channelError = null;
+    });
+
+    try {
+      final result = await ChannelService.getChannels(workspaceId);
+
+      if (!mounted || _selectedWorkspaceId != workspaceId) return;
+
+      setState(() {
+        _channels = result;
+        _loadingChannels = false;
+      });
+    } catch (e) {
+      if (!mounted || _selectedWorkspaceId != workspaceId) return;
+
+      setState(() {
+        _loadingChannels = false;
+        _channelError = e.toString();
+      });
+    }
+  }
+
+  Future<void> _showCreateChannelDialog() async {
+    final workspaceId = _selectedWorkspaceId;
+    if (workspaceId == null) return;
+
+    final nameController = TextEditingController();
+    final descriptionController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Create channel'),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: nameController,
+                        maxLength: 80,
+                        decoration: const InputDecoration(
+                          labelText: 'Channel name',
+                          hintText: 'Example: general',
+                          helperText: 'Use letters, numbers, _ or -',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          final name = value?.trim() ?? '';
+
+                          if (name.length < 2) {
+                            return 'Enter at least 2 characters.';
+                          }
+
+                          if (!RegExp(r'^[a-zA-Z0-9_-]+$')
+                              .hasMatch(name)) {
+                            return 'Only letters, numbers, _ and - allowed.';
+                          }
+
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: descriptionController,
+                        maxLength: 1000,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Description (optional)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (formKey.currentState!.validate()) {
+                      Navigator.pop(dialogContext, true);
+                    }
+                  },
+                  child: const Text('Create'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      await _createChannel(
+        workspaceId: workspaceId,
+        name: nameController.text,
+        description: descriptionController.text,
+      );
+    }
+
+    nameController.dispose();
+    descriptionController.dispose();
+  }
+
+  Future<void> _createChannel({
+    required String workspaceId,
+    required String name,
+    required String description,
+  }) async {
+    setState(() => _creatingChannel = true);
+
+    try {
+      final channel = await ChannelService.createChannel(
+        workspaceId: workspaceId,
+        name: name,
+        description: description,
+      );
+
+      if (!mounted) return;
+
+      if (_selectedWorkspaceId == workspaceId) {
+        setState(() {
+          _channels = [channel, ..._channels];
+          _creatingChannel = false;
+        });
+      } else {
+        setState(() => _creatingChannel = false);
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Channel created successfully.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _creatingChannel = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
+  }
+
+  Widget _buildChannelSection() {
+    if (_selectedWorkspaceId == null) {
+      return const SizedBox.shrink();
+    }
+
+    if (_loadingChannels) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_channelError != null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Text(_channelError!, textAlign: TextAlign.center),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => _loadChannels(_selectedWorkspaceId!),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_channels.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(22),
+          child: Column(
+            children: [
+              Icon(
+                Icons.tag,
+                size: 42,
+                color: Color(0xFF7054A3),
+              ),
+              SizedBox(height: 10),
+              Text(
+                'No channels yet',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 5),
+              Text(
+                'Create a channel to start conversations in this workspace.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: _channels.map((channel) {
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: Icon(
+              Icons.tag,
+              color: const Color(0xFF7054A3),
+            ),
+            title: Text(
+              channel.name,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: channel.description != null &&
+                    channel.description!.isNotEmpty
+                ? Text(channel.description!)
+                : Text(
+                    'Members-only channel',
+                  ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Channel members',
+                  onPressed: () => _showChannelMembers(channel),
+                  icon: const Icon(Icons.groups_outlined),
+                  color: const Color(0xFF7054A3),
+                ),
+                if (_workspaces.any(
+                  (workspace) => workspace.id == _selectedWorkspaceId && workspace.role.toLowerCase() == 'owner',
+                ))
+                  IconButton(
+                    tooltip: 'Add members to #${channel.name}',
+                    onPressed: _addingMember ? null : () => _showAddChannelMemberDialog(channel),
+                    icon: const Icon(Icons.person_add_alt_1),
+                    color: const Color(0xFF7054A3),
+                  ),
+                const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
+              ],
+            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ChannelChatScreen(
+                    channelId: channel.id,
+                    workspaceId: channel.workspaceId,
+                    channelName: channel.name,
+                    currentUserId: widget.user.id,
+                    currentUserDisplayName: widget.user.displayName,
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  // -------------------------------------------------------
+  // MAIN UI
+  // -------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedWorkspace = _workspaces.where(
+      (w) => w.id == _selectedWorkspaceId,
+    );
+
+    final selectedWorkspaceName = selectedWorkspace.isEmpty
+        ? ''
+        : selectedWorkspace.first.name;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Eunoia',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: const Color(0xFF7054A3),
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Log out',
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 700),
+          child: ListView(
+            padding: const EdgeInsets.all(22),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      const CircleAvatar(
+                        radius: 30,
+                        backgroundColor: Color(0xFFE9E0F5),
+                        child: Icon(
+                          Icons.person,
+                          size: 34,
+                          color: Color(0xFF7054A3),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Welcome, ${widget.user.displayName}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 4),
+                            Text('@${widget.user.username}'),
+                            Text(
+                              widget.user.email,
+                              style: TextStyle(color: Colors.grey.shade600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Your workspaces',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _creating ? null : _showCreateWorkspaceDialog,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Create'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (_creating) const LinearProgressIndicator(),
+              _buildWorkspaceSection(),
+              if (_selectedWorkspaceId != null) ...[
+                const SizedBox(height: 26),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Channels in $selectedWorkspaceName',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _creatingChannel
+                          ? null
+                          : _showCreateChannelDialog,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Create'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_creatingChannel)
+                  const LinearProgressIndicator(),
+                _buildChannelSection(),
+                const SizedBox(height: 12),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        _loadChannels(_selectedWorkspaceId!),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Refresh channels'),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              Center(
+                child: TextButton.icon(
+                  onPressed: _loadWorkspaces,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Refresh workspaces'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
