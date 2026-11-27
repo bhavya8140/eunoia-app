@@ -1284,148 +1284,211 @@ class _HomeScreenState extends State<HomeScreen> {
   // MAIN UI
   // -------------------------------------------------------
 
-  @override
-  Widget build(BuildContext context) {
-    final selectedWorkspace = _workspaces.where(
-      (w) => w.id == _selectedWorkspaceId,
-    );
+ 
+@override
+Widget build(BuildContext context) {
+  final selectedWorkspace = _workspaces.where(
+    (w) => w.id == _selectedWorkspaceId,
+  );
 
-    final selectedWorkspaceName = selectedWorkspace.isEmpty
-        ? ''
-        : selectedWorkspace.first.name;
+  final selectedWorkspaceName = selectedWorkspace.isEmpty
+      ? ''
+      : selectedWorkspace.first.name;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Eunoia',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: const Color(0xFF7054A3),
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'Log out',
-            onPressed: widget.onLogout,
-            icon: const Icon(Icons.logout),
+  return Scaffold(
+    backgroundColor: const Color(0xFF0D0D12),
+    appBar: AppBar(
+      backgroundColor: const Color(0xFF111117),
+      foregroundColor: const Color(0xFFF3EFF9),
+      elevation: 0,
+      title: Row(
+        children: [
+          const Icon(
+            Icons.blur_on_rounded,
+            color: Color(0xFFB9A2E8),
+            size: 27,
+          ),
+          const SizedBox(width: 10),
+          const Text(
+            'eunoia',
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.7,
+            ),
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 700),
-          child: ListView(
-            padding: const EdgeInsets.all(22),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 30,
-                        backgroundColor: Color(0xFFE9E0F5),
-                        child: Icon(
-                          Icons.person,
-                          size: 34,
-                          color: Color(0xFF7054A3),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Welcome, ${widget.user.displayName}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 4),
-                            Text('@${widget.user.username}'),
-                            Text(
-                              widget.user.email,
-                              style: TextStyle(color: Colors.grey.shade600),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+      actions: [
+        IconButton(
+          tooltip: 'Log out',
+          onPressed: widget.onLogout,
+          icon: const Icon(Icons.logout_rounded),
+        ),
+        const SizedBox(width: 8),
+      ],
+    ),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: ListView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 22,
+            vertical: 26,
+          ),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: const Color(0xFF191722),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFF302B3B),
                 ),
               ),
-              const SizedBox(height: 12),
-              _buildDirectMessagesSection(),
-              const SizedBox(height: 24),
+              child: Row(
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF30263F),
+                      borderRadius: BorderRadius.circular(17),
+                    ),
+                    child: const Icon(
+                      Icons.person_outline_rounded,
+                      size: 32,
+                      color: Color(0xFFB9A2E8),
+                    ),
+                  ),
+                  const SizedBox(width: 17),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Welcome back, ${widget.user.displayName}',
+                          style: const TextStyle(
+                            color: Color(0xFFF3EFF9),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          '@${widget.user.username}',
+                          style: const TextStyle(
+                            color: Color(0xFFB9A2E8),
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.user.email,
+                          style: const TextStyle(
+                            color: Color(0xFFA5A0B2),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 30),
+
+            _buildDirectMessagesSection(),
+
+            const SizedBox(height: 32),
+
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Your workspaces',
+                    style: TextStyle(
+                      color: Color(0xFFF3EFF9),
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed:
+                      _creating ? null : _showCreateWorkspaceDialog,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Create'),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            if (_creating)
+              const LinearProgressIndicator(),
+
+            _buildWorkspaceSection(),
+
+            if (_selectedWorkspaceId != null) ...[
+              const SizedBox(height: 32),
+
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      'Your workspaces',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                      'Channels in $selectedWorkspaceName',
+                      style: const TextStyle(
+                        color: Color(0xFFF3EFF9),
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   FilledButton.icon(
-                    onPressed: _creating ? null : _showCreateWorkspaceDialog,
-                    icon: const Icon(Icons.add),
+                    onPressed: _creatingChannel
+                        ? null
+                        : _showCreateChannelDialog,
+                    icon: const Icon(Icons.add_rounded),
                     label: const Text('Create'),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              if (_creating) const LinearProgressIndicator(),
-              _buildWorkspaceSection(),
-              if (_selectedWorkspaceId != null) ...[
-                const SizedBox(height: 26),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Channels in $selectedWorkspaceName',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    FilledButton.icon(
-                      onPressed: _creatingChannel
-                          ? null
-                          : _showCreateChannelDialog,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Create'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (_creatingChannel)
-                  const LinearProgressIndicator(),
-                _buildChannelSection(),
-                const SizedBox(height: 12),
-                Center(
-                  child: TextButton.icon(
-                    onPressed: () =>
-                        _loadChannels(_selectedWorkspaceId!),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Refresh channels'),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 20),
+
+              const SizedBox(height: 16),
+
+              if (_creatingChannel)
+                const LinearProgressIndicator(),
+
+              _buildChannelSection(),
+
+              const SizedBox(height: 12),
+
               Center(
                 child: TextButton.icon(
-                  onPressed: _loadWorkspaces,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Refresh workspaces'),
+                  onPressed: () =>
+                      _loadChannels(_selectedWorkspaceId!),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Refresh channels'),
                 ),
               ),
             ],
-          ),
+
+            const SizedBox(height: 24),
+
+            Center(
+              child: TextButton.icon(
+                onPressed: _loadWorkspaces,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Refresh workspaces'),
+              ),
+            ),
+
+            const SizedBox(height: 30),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
