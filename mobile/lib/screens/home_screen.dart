@@ -237,101 +237,127 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadChannels(workspace.id);
   }
 
-  Widget _buildWorkspaceCard(WorkspaceModel workspace) {
-    final selected = _selectedWorkspaceId == workspace.id;
+  
+Widget _buildWorkspaceCard(WorkspaceModel workspace) {
+  final selected = _selectedWorkspaceId == workspace.id;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: selected ? 2 : 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: selected
-              ? const Color(0xFF7054A3)
-              : Colors.grey.shade300,
-          width: selected ? 2 : 1,
-        ),
+  return Card(
+    margin: const EdgeInsets.only(bottom: 14),
+    color: const Color(0xFF191722),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(17),
+      side: BorderSide(
+        color: selected
+            ? const Color(0xFFB9A2E8)
+            : const Color(0xFF302B3B),
+        width: selected ? 1.5 : 1,
       ),
-      child: Column(
-        children: [
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 8,
-            ),
-            leading: CircleAvatar(
-              backgroundColor: const Color(0xFFE9E0F5),
-              child: Text(
-                workspace.name[0].toUpperCase(),
-                style: const TextStyle(
-                  color: Color(0xFF7054A3),
-                  fontWeight: FontWeight.bold,
-                ),
+    ),
+    child: Column(
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 12,
+          ),
+          leading: CircleAvatar(
+            radius: 23,
+            backgroundColor: const Color(0xFF30263F),
+            child: Text(
+              workspace.name.isNotEmpty
+                  ? workspace.name[0].toUpperCase()
+                  : '?',
+              style: const TextStyle(
+                color: Color(0xFFB9A2E8),
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
               ),
             ),
-            title: Text(
-              workspace.name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (workspace.description != null &&
-                    workspace.description!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(workspace.description!),
-                  ),
-                const SizedBox(height: 6),
-                Text(
-                  'Role: ${workspace.role}',
-                  style: const TextStyle(
-                    color: Color(0xFF7054A3),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  '${workspace.memberCount} team members',
-                  style: TextStyle(color: Colors.grey.shade700),
-                ),
-              ],
-            ),
-            trailing: Icon(
-              selected ? Icons.check_circle : Icons.arrow_forward_ios,
-              color: const Color(0xFF7054A3),
-              size: selected ? 23 : 18,
-            ),
-            onTap: () => _selectWorkspace(workspace),
           ),
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 12,
-              right: 12,
-              bottom: 8,
-            ),
-            child: Row(
-              children: [
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => _confirmLeaveWorkspace(workspace),
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
-                  icon: const Icon(Icons.exit_to_app),
-                  label: const Text('Exit group'),
-                ),
-                if (workspace.role.toLowerCase() == 'owner')
-                  IconButton(
-                    tooltip: 'Delete group',
-                    onPressed: () => _confirmDeleteWorkspace(workspace),
-                    icon: const Icon(Icons.delete_outline),
-                    color: Colors.red,
-                  ),
-              ],
+          title: Text(
+            workspace.name,
+            style: const TextStyle(
+              color: Color(0xFFF3EFF9),
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
             ),
           ),
-        ],
-      ),
-    );
-  }
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (workspace.description != null &&
+                  workspace.description!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    workspace.description!,
+                    style: const TextStyle(
+                      color: Color(0xFFA5A0B2),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                'Role: ${workspace.role}',
+                style: const TextStyle(
+                  color: Color(0xFFB9A2E8),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${workspace.memberCount} team members',
+                style: const TextStyle(
+                  color: Color(0xFFA5A0B2),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          trailing: Icon(
+            selected
+                ? Icons.check_circle_rounded
+                : Icons.arrow_forward_ios_rounded,
+            color: const Color(0xFFB9A2E8),
+            size: selected ? 23 : 17,
+          ),
+          onTap: () => _selectWorkspace(workspace),
+        ),
+        const Divider(height: 1, color: Color(0xFF302B3B)),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: 12,
+            right: 12,
+            bottom: 5,
+            top: 4,
+          ),
+          child: Row(
+            children: [
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () => _confirmLeaveWorkspace(workspace),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFE58B98),
+                ),
+                icon: const Icon(Icons.exit_to_app_rounded, size: 18),
+                label: const Text('Exit group'),
+              ),
+              if (workspace.role.toLowerCase() == 'owner')
+                IconButton(
+                  tooltip: 'Delete group',
+                  onPressed: () => _confirmDeleteWorkspace(workspace),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  color: const Color(0xFFE58B98),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 
   
 Widget _buildWorkspaceSection() {
