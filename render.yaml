@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: eunoia-backend
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: ENVIRONMENT
+        value: production
+      - key: EUNOIA_SECRET_KEY
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: EUNOIA_DATABASE_URL
+        sync: false
+      - key: EUNOIA_ALLOWED_ORIGINS
+        sync: false
