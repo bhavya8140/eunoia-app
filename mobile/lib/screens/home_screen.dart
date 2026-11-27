@@ -333,67 +333,79 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildWorkspaceSection() {
-    if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(30),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (_error != null) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              const Icon(Icons.error_outline, color: Colors.red, size: 36),
-              const SizedBox(height: 10),
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _loadWorkspaces,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_workspaces.isEmpty) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            children: [
-              Icon(
-                Icons.workspaces_outline,
-                size: 48,
-                color: Colors.grey.shade500,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'No workspaces yet',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Create your first workspace to start collaborating.',
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: _workspaces.map(_buildWorkspaceCard).toList(),
+  
+Widget _buildWorkspaceSection() {
+  if (_loading) {
+    return const Padding(
+      padding: EdgeInsets.all(30),
+      child: Center(child: CircularProgressIndicator()),
     );
   }
 
+  if (_error != null) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.error_outline,
+              color: Color(0xFFE58B98),
+              size: 36,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFFF3EFF9)),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _loadWorkspaces,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  if (_workspaces.isEmpty) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.workspaces_outline,
+              size: 48,
+              color: Color(0xFFB9A2E8),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'No workspaces yet',
+              style: TextStyle(
+                color: Color(0xFFF3EFF9),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Create your first workspace to start collaborating.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFFA5A0B2)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  return Column(
+    children: _workspaces.map(_buildWorkspaceCard).toList(),
+  );
+}
 
   // -------------------------------------------------------
   // WORKSPACE MEMBERS
