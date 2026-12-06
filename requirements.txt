@@ -17,3 +17,4 @@ transformers
 groq
 python-dotenv
 asyncpg
+google-auth==2.63.1
