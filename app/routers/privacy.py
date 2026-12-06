@@ -31,7 +31,7 @@ async def get_preferences(
 
     if preference is None:
         return {
-            "analysis_enabled": True,
+            "analysis_enabled": False,
             "retention_days": 30,
         }
 
