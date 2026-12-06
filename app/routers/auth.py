@@ -108,7 +108,7 @@ async def register(
         db.add(
             AnalysisPreference(
                 user_id=user.id,
-                analysis_enabled=True,
+                analysis_enabled=False,
                 retention_days=30,
             )
         )
