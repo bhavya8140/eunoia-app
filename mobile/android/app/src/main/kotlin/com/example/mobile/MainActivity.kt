@@ -1,4 +1,4 @@
-package com.example.mobile
+package com.vijinx.eunoia
 
 import io.flutter.embedding.android.FlutterActivity
 
