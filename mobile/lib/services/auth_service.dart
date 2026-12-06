@@ -1,7 +1,74 @@
+import 'package:google_sign_in/google_sign_in.dart';
+
 import '../models/user_model.dart';
 import 'api_service.dart';
 
+const String _googleServerClientId = String.fromEnvironment(
+  'GOOGLE_SERVER_CLIENT_ID',
+  defaultValue:
+      '936590015203-1b8v7pu1m8idm8k7acmcik2nb0r4d13u.apps.googleusercontent.com',
+);
+
 class AuthService {
+  static Future<void>? _googleInitialization;
+
+  static Future<void> _initializeGoogleSignIn() {
+    return _googleInitialization ??= GoogleSignIn.instance.initialize(
+      serverClientId: _googleServerClientId,
+    );
+  }
+
+  static Future<UserModel> googleLogin() async {
+    try {
+      await _initializeGoogleSignIn();
+
+      if (!GoogleSignIn.instance.supportsAuthenticate()) {
+        throw ApiException(
+          'Google sign-in is not supported on this platform.',
+        );
+      }
+
+      final account = await GoogleSignIn.instance.authenticate();
+      final idToken = account.authentication.idToken;
+
+      if (idToken == null || idToken.isEmpty) {
+        throw ApiException(
+          'Google did not provide an ID token. Check the Android OAuth configuration.',
+        );
+      }
+
+      final result = await ApiService.post('/auth/google', {
+        'id_token': idToken,
+      });
+
+      final access = result['access_token'];
+      final refresh = result['refresh_token'];
+
+      if (access is! String || access.isEmpty ||
+          refresh is! String || refresh.isEmpty) {
+        throw ApiException(
+          'The server did not return both authentication tokens.',
+        );
+      }
+
+      await ApiService.saveTokens(access, refresh);
+
+      try {
+        return await getCurrentUser();
+      } catch (_) {
+        await ApiService.clearTokens();
+        rethrow;
+      }
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        throw ApiException('Google sign-in was cancelled.');
+      }
+      throw ApiException(
+        'Google sign-in failed: ${e.description ?? e.code.name}',
+      );
+    }
+  }
+
   static Future<String> getAccessToken() async {
     final token = await ApiService.getStoredAccessToken();
 
