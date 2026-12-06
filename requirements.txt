@@ -12,6 +12,7 @@ email-validator
 pytest
 pytest-asyncio
 httpx
+requests
 sentencepiece
 torch
 transformers
