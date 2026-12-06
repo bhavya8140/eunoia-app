@@ -352,13 +352,22 @@ async def add_channel_member(
             detail="Channel conversation not found"
         )
 
+    # Channel invitations are email-only. Normalize whitespace and casing,
+    # then require an exact match to the registered account email.
+    invite_email = data.email.strip().casefold()
+    if not invite_email or "@" not in invite_email:
+        raise HTTPException(status_code=422, detail="Enter the email address registered to the Eunoia account.")
+
     result = await db.execute(
-        select(User).where(func.lower(User.email) == data.email.strip().lower())
+        select(User).where(func.lower(User.email) == invite_email)
     )
     new_user = result.scalar_one_or_none()
 
     if new_user is None or not new_user.is_active:
-        raise HTTPException(status_code=404, detail="No Eunoia account found with this email.")
+        raise HTTPException(
+            status_code=404,
+            detail="No active Eunoia account is registered with that email. Ask the person to confirm the email they used to create their Eunoia account."
+        )
 
     result = await db.execute(
         select(ConversationMember).where(
