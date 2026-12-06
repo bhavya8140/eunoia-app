@@ -36,7 +36,12 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Run Flutter tests
-        run: flutter test
+        run: |
+          if [ -d test ]; then
+            flutter test
+          else
+            echo "No Flutter test directory exists yet; skipping automated tests."
+          fi
 
       - name: Build debug APK
         run: flutter build apk --debug
