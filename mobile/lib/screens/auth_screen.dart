@@ -78,6 +78,7 @@ class _AuthScreenState extends State<AuthScreen> {
     });
 
     try {
+      late UserModel user;
       if (_isRegister) {
         await AuthService.register(
           email: _emailController.text,
@@ -95,7 +96,7 @@ class _AuthScreenState extends State<AuthScreen> {
         });
         return;
       } else {
-        final user = await AuthService.login(
+        user = await AuthService.login(
           usernameOrEmail: _emailController.text,
           password: _passwordController.text,
         );
