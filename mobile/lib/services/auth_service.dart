@@ -79,23 +79,20 @@ class AuthService {
     return token;
   }
 
-  static Future<UserModel> register({
+  static Future<void> register({
     required String email,
     required String username,
     required String displayName,
     required String password,
   }) async {
+    // Account creation is deliberately separate from sign-in.
+    // The user must explicitly authenticate after registering.
     await ApiService.post('/auth/register', {
       'email': email.trim(),
       'username': username.trim(),
       'display_name': displayName.trim(),
       'password': password,
     });
-
-    return login(
-      usernameOrEmail: username.trim(),
-      password: password,
-    );
   }
 
   static Future<UserModel> login({
