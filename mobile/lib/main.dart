@@ -180,7 +180,12 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _logout() async {
     await AuthService.logout();
     if (!mounted) return;
-    setState(() => _user = null);
+    // Clear the resolved startup-session future too, so FutureBuilder cannot
+    // restore the previous user after an explicit logout.
+    setState(() {
+      _user = null;
+      _session = Future<UserModel?>.value(null);
+    });
   }
 
   @override
