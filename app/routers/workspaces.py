@@ -531,6 +531,47 @@ async def remove_channel_member(
         "user_id": member_user_id
     }
 
+@router.delete("/{workspace_id}/channels/{channel_id}")
+async def delete_channel(
+    workspace_id: str,
+    channel_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Only channel managers can permanently delete a channel.
+    await require_channel_manager(db, workspace_id, channel_id, current_user.id)
+
+    result = await db.execute(
+        select(Channel).where(
+            Channel.id == channel_id,
+            Channel.workspace_id == workspace_id
+        )
+    )
+    channel = result.scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    result = await db.execute(
+        select(Conversation).where(Conversation.channel_id == channel_id)
+    )
+    conversation = result.scalar_one_or_none()
+    if conversation is not None:
+        await db.execute(delete(MessageAnalysis).where(
+            MessageAnalysis.conversation_id == conversation.id
+        ))
+        await db.execute(delete(Message).where(
+            Message.conversation_id == conversation.id
+        ))
+        await db.execute(delete(ConversationMember).where(
+            ConversationMember.conversation_id == conversation.id
+        ))
+        await db.delete(conversation)
+
+    await db.delete(channel)
+    await db.commit()
+    return {"success": True, "channel_id": channel_id, "message": "Channel deleted"}
+
+
 @router.post("/{workspace_id}/channels/{channel_id}/leave")
 async def leave_channel(
     workspace_id: str,
