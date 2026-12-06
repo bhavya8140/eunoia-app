@@ -47,6 +47,26 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
+  Future<void> _googleSignIn() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final user = await AuthService.googleLogin();
+      if (!mounted) return;
+      widget.onAuthenticated(user);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -401,6 +421,34 @@ class _AuthScreenState extends State<AuthScreen> {
                                           fontSize: 14,
                                         ),
                                       ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 17),
+
+                            SizedBox(
+                              height: 49,
+                              child: OutlinedButton.icon(
+                                onPressed: _loading ? null : _googleSignIn,
+                                icon: const Icon(
+                                  Icons.g_mobiledata_rounded,
+                                  size: 27,
+                                  color: _text,
+                                ),
+                                label: const Text(
+                                  'Continue with Google',
+                                  style: TextStyle(
+                                    color: _text,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(color: _border),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                ),
                               ),
                             ),
 
