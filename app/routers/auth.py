@@ -20,6 +20,7 @@ from app.models import User, RefreshSession, AnalysisPreference
 from app.schemas import (
     RegisterRequest,
     LoginRequest,
+    GoogleAuthRequest,
     UserResponse,
     TokenResponse,
     RefreshRequest,
