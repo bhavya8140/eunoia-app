@@ -1,7 +1,7 @@
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import DeclarativeBase
-from app.config import DATABASE_URL
+from app.config import DATABASE_URL, DATABASE_CONNECT_ARGS
 
 
 class Base(DeclarativeBase):
@@ -11,8 +11,7 @@ class Base(DeclarativeBase):
 engine = create_async_engine(
     DATABASE_URL,
     echo=False,
-    connect_args={"check_same_thread": False}
-    if DATABASE_URL.startswith("sqlite") else {}
+    connect_args=DATABASE_CONNECT_ARGS
 )
 
 AsyncSessionLocal = async_sessionmaker(
