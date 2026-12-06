@@ -212,7 +212,7 @@ async def google_login(data: GoogleAuthRequest, db: AsyncSession = Depends(get_d
         )
         db.add(user)
         await db.flush()
-        db.add(AnalysisPreference(user_id=user.id, analysis_enabled=True, retention_days=30))
+        db.add(AnalysisPreference(user_id=user.id, analysis_enabled=False, retention_days=30))
 
     if not user.is_active:
         raise HTTPException(status_code=403, detail="This Eunoia account is inactive")
