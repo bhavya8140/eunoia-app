@@ -22,6 +22,30 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Generate official Eunoia Android launcher icons
+        run: |
+          npm install --prefix /tmp/eunoia-icon-tools sharp
+          NODE_PATH=/tmp/eunoia-icon-tools/node_modules node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const sharp = require('sharp');
+          (async () => {
+            const source = 'assets/eunoia-icon.svg';
+            const icons = [
+              ['mipmap-mdpi', 48],
+              ['mipmap-hdpi', 72],
+              ['mipmap-xhdpi', 96],
+              ['mipmap-xxhdpi', 144],
+              ['mipmap-xxxhdpi', 192]
+            ];
+            for (const [folder, size] of icons) {
+              const output = path.join('android/app/src/main/res', folder, 'ic_launcher.png');
+              fs.mkdirSync(path.dirname(output), { recursive: true });
+              await sharp(source).resize(size, size).png().toFile(output);
+            }
+          })().catch(error => { console.error(error); process.exit(1); });
+          NODE
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
