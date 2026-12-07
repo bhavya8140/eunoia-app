@@ -41,10 +41,55 @@ async def analyze_message(message_id: str, conversation_id: str, user_id: str, m
             previous_tension = history_scores[-1] if history_scores else 0
             recent_count_result = await db.execute(select(func.count(Message.id)).where(Message.conversation_id == conversation_id, Message.created_at >= now - timedelta(minutes=10)))
             recent_message_count = recent_count_result.scalar_one() or 0
+
+            # Read preceding messages for contextual inference. Their text is
+            # inspected in memory only and is never stored in MessageAnalysis.
+            context_messages_result = await db.execute(
+                select(Message.sender_id, Message.content)
+                .where(
+                    Message.conversation_id == conversation_id,
+                    Message.id != message_id,
+                )
+                .order_by(desc(Message.created_at), desc(Message.id))
+                .limit(8)
+            )
+            context_messages = [
+                {"sender_id": sender_id, "content": content}
+                for sender_id, content in reversed(context_messages_result.all())
+            ]
+
             result = await run_in_threadpool(_run_nlp, message_content)
-            base_tension = estimate_tension(emotion_scores=result["emotion_scores"], toxicity_scores=result["toxicity_scores"], previous_tension=previous_tension, recent_message_count=recent_message_count)
-            context = analyze_conversation(current_score=base_tension["tension_score"], history=history_scores, message_text=message_content)
-            intervention = generate_private_suggestion(tension_score=base_tension["tension_score"], tension_level=base_tension["tension_level"], conversation_context=context, emotion_scores=result["emotion_scores"])
+            base_tension = estimate_tension(
+                emotion_scores=result["emotion_scores"],
+                toxicity_scores=result["toxicity_scores"],
+                previous_tension=previous_tension,
+                recent_message_count=recent_message_count,
+            )
+            context = analyze_conversation(
+                current_score=base_tension["tension_score"],
+                history=history_scores,
+                message_text=message_content,
+                history_messages=context_messages,
+            )
+            contextual_adjustment = int(context.get("contextual_adjustment", 0))
+            final_score = max(0, min(100, base_tension["tension_score"] + contextual_adjustment))
+            final_level = "high" if final_score >= 70 else "moderate" if final_score >= 40 else "low"
+            if final_score != base_tension["tension_score"]:
+                context = analyze_conversation(
+                    current_score=final_score,
+                    history=history_scores,
+                    message_text=message_content,
+                    history_messages=context_messages,
+                )
+            base_tension["tension_score"] = final_score
+            base_tension["tension_level"] = final_level
+            base_tension["contextual_adjustment"] = contextual_adjustment
+            intervention = generate_private_suggestion(
+                tension_score=final_score,
+                tension_level=final_level,
+                conversation_context=context,
+                emotion_scores=result["emotion_scores"],
+            )
             complete_tension = {
                 **base_tension,
                 "conversation_context": context,
