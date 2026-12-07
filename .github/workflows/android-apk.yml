@@ -77,12 +77,15 @@ jobs:
 
       # Build an optimized universal APK (not a debug APK) for direct phone installation.
       - name: Build optimized release APK
-        run: flutter build apk --release --target-platform android-arm64,android-arm
+        run: |
+          set -euo pipefail
+          flutter build apk --release --target-platform android-arm64,android-arm
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
           unzip -t "$APK"
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee /tmp/eunoia-apk-badging.txt
           grep -q "package: name='com.vijinx.eunoia'" /tmp/eunoia-apk-badging.txt
           grep -q "sdkVersion:'23'" /tmp/eunoia-apk-badging.txt
