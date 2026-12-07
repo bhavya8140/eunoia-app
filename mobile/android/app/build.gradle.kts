@@ -18,7 +18,7 @@ android {
         applicationId = "com.vijinx.eunoia"
         // Explicitly support modern Android devices while retaining compatibility with older phones.
         minSdk = 23
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
