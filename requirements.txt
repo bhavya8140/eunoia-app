@@ -13,9 +13,6 @@ pytest
 pytest-asyncio
 httpx
 requests
-sentencepiece
-torch
-transformers
 groq
 python-dotenv
 asyncpg
