@@ -60,6 +60,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   String? _insightsError;
   Timer? _insightsRefreshTimer;
   List<Map<String, dynamic>> _insightRecords = [];
+  Map<String, dynamic> _latestIntervention = {};
 
   String? _error;
 
@@ -372,6 +373,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         _insightsRefreshTimer = null;
         setState(() {
           _insightRecords = [];
+          _latestIntervention = {};
           _insightsError = null;
           _insightsLoading = false;
         });
@@ -379,9 +381,25 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       }
       _startInsightsAutoRefresh();
       final records = await IntelligenceService.getConversationHistory(widget.conversationId, limit: 20);
+      Map<String, dynamic> intervention = {};
+      if (records.isNotEmpty) {
+        final messageId = records.first['message_id']?.toString();
+        if (messageId != null && messageId.isNotEmpty) {
+          try {
+            final response = await IntelligenceService.getMessageSuggestion(messageId);
+            final rawIntervention = response['intervention'];
+            if (rawIntervention is Map) {
+              intervention = Map<String, dynamic>.from(rawIntervention);
+            }
+          } catch (e) {
+            debugPrint('DM private suggestion retrieval failed: $e');
+          }
+        }
+      }
       if (!mounted) return;
       setState(() {
         _insightRecords = records;
+        _latestIntervention = intervention;
         _insightsError = null;
         _insightsLoading = false;
       });
@@ -459,6 +477,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     final analysis = rawAnalysis is Map ? Map<String, dynamic>.from(rawAnalysis) : <String, dynamic>{};
     final rawContext = analysis['conversation_context'];
     final contextData = rawContext is Map ? Map<String, dynamic>.from(rawContext) : <String, dynamic>{};
+    final suggestionAvailable = _latestIntervention['suggestion_available'] == true &&
+        _latestIntervention['requires_approval_to_share'] == true &&
+        _latestIntervention['visibility'] == 'private';
+    final privateSuggestion = _latestIntervention['suggestion']?.toString() ?? '';
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 5),
@@ -496,6 +518,17 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           ],
           const SizedBox(height: 5),
           const Text('Only you can see these insights.', style: TextStyle(color: _accent, fontSize: 11)),
+          if (suggestionAvailable && privateSuggestion.trim().isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(color: _border, height: 1),
+            ),
+            const Text('Private de-escalation suggestion', style: TextStyle(color: _text, fontWeight: FontWeight.w600, fontSize: 12)),
+            const SizedBox(height: 7),
+            Text(privateSuggestion, style: const TextStyle(color: _text, fontSize: 12, height: 1.45)),
+            const SizedBox(height: 5),
+            const Text('This suggestion stays private unless you choose to share it.', style: TextStyle(color: _muted, fontSize: 10)),
+          ],
         ],
       ]),
     );
