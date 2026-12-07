@@ -70,3 +70,42 @@ def test_no_suggestion_for_low_tension():
     )
 
     assert result["suggestion_available"] is False
+
+
+def test_recent_conflict_changes_context_for_dismissive_reply():
+    result = analyze_conversation(
+        current_score=22,
+        history=[18, 20],
+        message_text="Whatever, I already told you.",
+        history_messages=[
+            {"sender_id": "a", "content": "You are being completely useless."},
+            {"sender_id": "b", "content": "I am trying to explain the issue."},
+        ],
+    )
+    assert result["contextual_adjustment"] > 0
+    assert result["recent_conflict_messages"] == 1
+
+
+def test_repair_after_recent_conflict_reduces_contextual_tension():
+    result = analyze_conversation(
+        current_score=55,
+        history=[48, 55],
+        message_text="I'm sorry, I understand your concern.",
+        history_messages=[
+            {"sender_id": "a", "content": "You never listen to me."},
+        ],
+    )
+    assert result["repair_attempt_detected"] is True
+    assert result["contextual_adjustment"] < 0
+
+
+def test_neutral_message_is_not_escalated_by_unrelated_context():
+    result = analyze_conversation(
+        current_score=5,
+        history=[],
+        message_text="The meeting starts at ten.",
+        history_messages=[
+            {"sender_id": "a", "content": "You are an idiot."},
+        ],
+    )
+    assert result["contextual_adjustment"] == 0
