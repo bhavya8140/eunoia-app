@@ -299,7 +299,11 @@ async def get_messages(
     if not await can_access_conversation(db, conversation, current_user.id):
         raise HTTPException(status_code=403, detail="Conversation access denied")
 
-    query = select(Message).where(Message.conversation_id == conversation_id)
+    query = (
+        select(Message, User)
+        .join(User, User.id == Message.sender_id)
+        .where(Message.conversation_id == conversation_id)
+    )
 
     if before_id:
         cursor_result = await db.execute(
@@ -314,11 +318,7 @@ async def get_messages(
         query = query.where(Message.created_at < cursor.created_at)
 
     result = await db.execute(
-        select(Message, User)
-        .join(User, User.id == Message.sender_id)
-        .where(Message.conversation_id == conversation_id)
-        .order_by(desc(Message.created_at), desc(Message.id))
-        .limit(limit)
+        query.order_by(desc(Message.created_at), desc(Message.id)).limit(limit)
     )
     messages = list(reversed(result.all()))
 
