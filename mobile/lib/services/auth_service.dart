@@ -60,11 +60,21 @@ class AuthService {
         rethrow;
       }
     } on GoogleSignInException catch (e) {
+      final detail = e.description?.trim();
       if (e.code == GoogleSignInExceptionCode.canceled) {
-        throw ApiException('Google sign-in was cancelled.');
+        // Credential Manager can report a configuration failure as "canceled"
+        // after the user selects an account. Preserve its detail for diagnosis.
+        final suffix = detail == null || detail.isEmpty ? '' : ' Details: $detail';
+        throw ApiException(
+          'Google sign-in did not complete. This can be an OAuth configuration '
+          'problem rather than a user cancellation. Check that the Android '
+          'OAuth client matches package com.vijinx.eunoia and the APK signing '
+          'SHA-1, and that serverClientId is the Web application client ID.'
+          '$suffix',
+        );
       }
       throw ApiException(
-        'Google sign-in failed: ${e.description ?? e.code.name}',
+        'Google sign-in failed: ${detail == null || detail.isEmpty ? e.code.name : detail}',
       );
     }
   }
