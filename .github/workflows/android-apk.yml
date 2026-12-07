@@ -29,6 +29,14 @@ jobs:
           channel: stable
           cache: true
 
+      # Keep the CI debug certificate stable so Google OAuth SHA-1 does not
+      # change on every fresh GitHub-hosted runner.
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: eunoia-android-debug-keystore-v1
+
       - name: Install dependencies
         run: flutter pub get
 
