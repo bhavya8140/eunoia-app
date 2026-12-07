@@ -6,7 +6,7 @@ from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import AnalysisPreference, MessageAnalysis
+from app.models import AnalysisPreference, ConversationMember, MessageAnalysis
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/privacy", tags=["Privacy"])
@@ -67,8 +67,29 @@ async def update_preferences(
 
     # Turning AI off stops future analysis but preserves existing
     # insights so they are available when the user enables AI again.
-
     await db.commit()
+
+    # All connected members must refresh their shared panel when consent
+    # changes. Otherwise one participant can keep seeing stale "waiting"
+    # state while another already sees shared insights.
+    member_conversations = await db.execute(
+        select(ConversationMember.conversation_id).where(
+            ConversationMember.user_id == current_user.id
+        )
+    )
+    conversation_ids = set(member_conversations.scalars().all())
+    if conversation_ids:
+        from app.routers.messages import manager
+        for conversation_id in conversation_ids:
+            await manager.broadcast(
+                conversation_id,
+                {
+                    "type": "analysis_ready",
+                    "visibility": "shared",
+                    "reason": "privacy_preference_changed",
+                    "user_id": current_user.id,
+                },
+            )
 
     return {
         "message": "Privacy preferences updated",
