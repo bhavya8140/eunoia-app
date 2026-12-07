@@ -218,6 +218,50 @@ class _AuthGateState extends State<AuthGate> {
           );
         }
 
+        if (snapshot.hasError) {
+          return Scaffold(
+            backgroundColor: eunoiaBackground,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_outlined,
+                        color: eunoiaMuted, size: 38),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Unable to connect to Eunoia',
+                      style: TextStyle(
+                        color: eunoiaText,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Your saved login is still on this device. Check your connection and try again.',
+                      style: TextStyle(color: eunoiaMuted, height: 1.5),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _session = AuthService.restoreSession();
+                        });
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry connection'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
         return AuthScreen(
           onAuthenticated: _onAuthenticated,
         );
