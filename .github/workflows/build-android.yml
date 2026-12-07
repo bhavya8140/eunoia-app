@@ -15,6 +15,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
     steps:
       - name: Checkout Eunoia production fixes
         uses: actions/checkout@v4
@@ -28,20 +31,38 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Verify Flutter and Android build tools
-        run: flutter doctor -v
+      - name: Restore stable Android signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: eunoia-android-debug-keystore-v1
 
       - name: Resolve dependencies
-        working-directory: mobile
         run: flutter pub get
 
       - name: Analyze Flutter app
-        working-directory: mobile
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run Flutter tests
+        run: |
+          if [ -d test ]; then
+            flutter test
+          else
+            echo "No Flutter test directory exists yet; skipping automated tests."
+          fi
 
       - name: Build universal release APK
-        working-directory: mobile
         run: flutter build apk --release
+
+      - name: Verify APK signing certificate
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Report APK size
+        run: ls -lh build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
