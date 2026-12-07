@@ -1,11 +1,11 @@
 import json
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, delete, func, desc
 from app.database import AsyncSessionLocal
 from app.models import AnalysisPreference, Message, MessageAnalysis
-from app.ai.nlp import get_analyzer
 from app.ai.tension import estimate_tension
 from app.ai.conversation_intelligence import analyze_conversation
 from app.ai.deescalation import generate_private_suggestion
@@ -13,6 +13,8 @@ from app.ai.deescalation import generate_private_suggestion
 logger = logging.getLogger(__name__)
 
 def _run_nlp(message_content: str):
+    # Import the heavyweight ML stack only when explicitly enabled.
+    from app.ai.nlp import get_analyzer
     return get_analyzer().analyze(message_content)
 
 async def analyze_message(message_id: str, conversation_id: str, user_id: str, message_content: str):
@@ -25,6 +27,12 @@ async def analyze_message(message_id: str, conversation_id: str, user_id: str, m
             preference = preference_result.scalar_one_or_none()
             if preference is None or not preference.analysis_enabled:
                 return {"status": "skipped", "reason": "analysis_disabled"}
+            # The hosted API runs on a 512 MiB instance. Loading two local
+            # transformer models in this process can OOM-kill the API and break
+            # unrelated features such as DMs. Keep local NLP off unless the
+            # deployment is provisioned for it explicitly.
+            if os.getenv("EUNOIA_LOCAL_NLP_ENABLED", "false").strip().lower() not in {"1", "true", "yes"}:
+                return {"status": "skipped", "reason": "local_nlp_unavailable_on_current_host"}
             now = datetime.now(timezone.utc)
             await db.execute(delete(MessageAnalysis).where(MessageAnalysis.user_id == user_id, MessageAnalysis.expires_at <= now))
             existing_result = await db.execute(select(MessageAnalysis).where(MessageAnalysis.message_id == message_id, MessageAnalysis.user_id == user_id))
