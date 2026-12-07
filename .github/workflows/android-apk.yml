@@ -29,9 +29,9 @@ jobs:
           channel: stable
           cache: true
 
-      # Keep the CI debug certificate stable so Google OAuth SHA-1 does not
-      # change on every fresh GitHub-hosted runner.
-      - name: Restore stable Android debug signing key
+      # Keep the CI debug certificate stable so this demo release remains
+      # installable as an update to the currently tested APK and keeps its OAuth SHA-1.
+      - name: Restore stable Android signing key
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -51,8 +51,9 @@ jobs:
             echo "No Flutter test directory exists yet; skipping automated tests."
           fi
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+      # Build an optimized universal APK (not a debug APK) for direct phone installation.
+      - name: Build optimized release APK
+        run: flutter build apk --release
 
       - name: Print APK signing certificate fingerprints
         run: |
@@ -62,12 +63,15 @@ jobs:
             echo "apksigner was not found in the Android SDK build-tools."
             exit 1
           fi
-          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-debug.apk
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload APK artifact
+      - name: Report APK size
+        run: ls -lh build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload optimized APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: eunoia-android-debug-apk
-          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          name: eunoia-android-release-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
