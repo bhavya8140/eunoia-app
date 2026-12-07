@@ -51,6 +51,27 @@ jobs:
             echo "No Flutter test directory exists yet; skipping automated tests."
           fi
 
+      - name: Install Android NDK with retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          NDK_VERSION="28.2.13676358"
+          for attempt in 1 2 3; do
+            if "$SDKMANAGER" --install "ndk;$NDK_VERSION"; then
+              break
+            fi
+            rm -rf "$SDK_ROOT/ndk/$NDK_VERSION"
+            if [ "$attempt" -eq 3 ]; then
+              echo "Android NDK installation failed after 3 attempts."
+              exit 1
+            fi
+            echo "NDK download failed; retrying in 15 seconds (attempt $attempt/3)."
+            sleep 15
+          done
+          test -d "$SDK_ROOT/ndk/$NDK_VERSION"
+
       - name: Build universal release APK
         run: flutter build apk --release
 
