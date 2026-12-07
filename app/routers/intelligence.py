@@ -7,7 +7,8 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import AnalysisPreference, Conversation, ConversationMember, MessageAnalysis
+from app.models import AnalysisPreference, Conversation, ConversationMember, Message, MessageAnalysis
+from app.services.analysis_service import analyze_message
 from app.routers.auth import get_current_user
 from app.ai.rewrite import rewrite_message
 
@@ -101,6 +102,86 @@ async def get_intelligence_history(
             }
             for record in records
         ],
+    }
+
+
+@router.post("/conversations/{conversation_id}/analyze-recent")
+async def analyze_recent_conversation(
+    conversation_id: str,
+    limit: int = 10,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Backfill shared insights for recent messages after every member opts in."""
+    await require_analysis_enabled(db, current_user.id)
+    limit = max(1, min(limit, 20))
+
+    conversation_result = await db.execute(
+        select(Conversation).where(Conversation.id == conversation_id)
+    )
+    if conversation_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    member_result = await db.execute(
+        select(ConversationMember.user_id).where(
+            ConversationMember.conversation_id == conversation_id
+        )
+    )
+    member_ids = set(member_result.scalars().all())
+    if current_user.id not in member_ids:
+        raise HTTPException(status_code=403, detail="Conversation access denied")
+
+    enabled_result = await db.execute(
+        select(AnalysisPreference.user_id).where(
+            AnalysisPreference.user_id.in_(member_ids),
+            AnalysisPreference.analysis_enabled.is_(True),
+        )
+    )
+    enabled_member_ids = set(enabled_result.scalars().all())
+    if enabled_member_ids != member_ids:
+        return {
+            "conversation_id": conversation_id,
+            "sharing_status": "awaiting_member_consent",
+            "analyzed_count": 0,
+            "records_available": 0,
+        }
+
+    messages_result = await db.execute(
+        select(Message)
+        .where(Message.conversation_id == conversation_id)
+        .order_by(desc(Message.created_at), desc(Message.id))
+        .limit(limit)
+    )
+    recent_messages = list(reversed(messages_result.scalars().all()))
+
+    analyzed_count = 0
+    for message in recent_messages:
+        result = await analyze_message(
+            message_id=message.id,
+            conversation_id=conversation_id,
+            user_id=message.sender_id,
+            message_content=message.content,
+        )
+        if result.get("status") == "analyzed":
+            analyzed_count += 1
+
+    if analyzed_count:
+        # Refresh other connected members' insight panels after backfill.
+        from app.routers.messages import manager
+        await manager.broadcast(
+            conversation_id,
+            {
+                "type": "analysis_ready",
+                "visibility": "shared",
+                "message_id": None,
+            },
+        )
+
+    return {
+        "conversation_id": conversation_id,
+        "sharing_status": "shared",
+        "analyzed_count": analyzed_count,
+        "records_available": len(recent_messages),
     }
 
 
