@@ -88,7 +88,7 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee /tmp/eunoia-apk-badging.txt
           grep -q "package: name='com.vijinx.eunoia'" /tmp/eunoia-apk-badging.txt
-          grep -q "sdkVersion:'23'" /tmp/eunoia-apk-badging.txt
+          grep -q "sdkVersion:'24'" /tmp/eunoia-apk-badging.txt
 
       - name: Print APK signing certificate fingerprints
         run: |
@@ -110,7 +110,7 @@ jobs:
           name: Eunoia for Android v1.0.2
           body: |
             Eunoia Android v1.0.2 release. Universal APK built for ARM64 and ARM devices, with APK archive and package metadata validation.
-            Install the APK on Android 6.0 or later.
+            Install the APK on Android 7.0 or later.
           files: mobile/build/app/outputs/flutter-apk/app-release.apk
           overwrite_files: true
           make_latest: false
