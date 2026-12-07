@@ -75,11 +75,12 @@ async def get_intelligence_history(
 
     result = await db.execute(
         select(MessageAnalysis)
+        .join(Message, Message.id == MessageAnalysis.message_id)
         .where(
             MessageAnalysis.conversation_id == conversation_id,
             MessageAnalysis.tension_data.contains('"analysis_scope": "shared_conversation"'),
         )
-        .order_by(desc(MessageAnalysis.created_at))
+        .order_by(desc(Message.created_at), desc(Message.id))
         .limit(limit)
     )
     records = result.scalars().all()
