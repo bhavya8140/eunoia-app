@@ -130,7 +130,7 @@ jobs:
           tag_name: android-v1.0.4
           name: Eunoia for Android v1.0.4
           body: |
-            Eunoia Android v1.0.3 release. Universal ARM APK validated for Android 14 (API 34) and newer devices.
+            Eunoia Android v1.0.3 release. Universal ARM APK validated for Android 7.0 (API 24) and newer devices.
             Minimum supported Android version: Android 7.0 (API 24).
           files: mobile/build/app/outputs/flutter-apk/app-release.apk
           overwrite_files: true
