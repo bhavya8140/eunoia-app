@@ -151,9 +151,18 @@ class AuthService {
       // If the access token has expired, ApiService renews it
       // automatically and retries this request.
       return await getCurrentUser();
+    } on ApiException catch (e) {
+      // A connection failure does not mean the saved session is invalid.
+      // Keep tokens and let the app offer a retry. Clear them only when the
+      // server explicitly rejects the refresh token.
+      if (e.message == 'Your session expired. Please log in again.') {
+        await clearTokens();
+        return null;
+      }
+      rethrow;
     } catch (_) {
-      await logout();
-      return null;
+      // Preserve credentials on unexpected/transient failures too.
+      rethrow;
     }
   }
 
