@@ -15,6 +15,22 @@ from app.message_schemas import DirectConversationCreate, MessageCreate
 
 router = APIRouter(tags=["Conversations and Messages"])
 
+def serialize_message(message, sender):
+    """Return a consistent message shape for REST and WebSocket clients."""
+    return {
+        "id": message.id,
+        "conversation_id": message.conversation_id,
+        "sender_id": message.sender_id,
+        "sender_username": sender.username,
+        "sender_display_name": sender.display_name,
+        "username": sender.username,
+        "display_name": sender.display_name,
+        "content": message.content,
+        "message_type": message.message_type,
+        "created_at": message.created_at.isoformat(),
+    }
+
+
 # Retain background tasks until they finish.
 _analysis_tasks = set()
 
@@ -257,14 +273,7 @@ async def send_message(
         message.content,
     )
 
-    payload = {
-        "id": message.id,
-        "conversation_id": message.conversation_id,
-        "sender_id": message.sender_id,
-        "content": message.content,
-        "message_type": message.message_type,
-        "created_at": message.created_at.isoformat()
-    }
+    payload = serialize_message(message, current_user)
 
     await manager.broadcast(conversation_id, payload)
     return payload
@@ -305,21 +314,15 @@ async def get_messages(
         query = query.where(Message.created_at < cursor.created_at)
 
     result = await db.execute(
-        query.order_by(desc(Message.created_at), desc(Message.id)).limit(limit)
+        select(Message, User)
+        .join(User, User.id == Message.sender_id)
+        .where(Message.conversation_id == conversation_id)
+        .order_by(desc(Message.created_at), desc(Message.id))
+        .limit(limit)
     )
-    messages = list(reversed(result.scalars().all()))
+    messages = list(reversed(result.all()))
 
-    return [
-        {
-            "id": message.id,
-            "conversation_id": message.conversation_id,
-            "sender_id": message.sender_id,
-            "content": message.content,
-            "message_type": message.message_type,
-            "created_at": message.created_at.isoformat()
-        }
-        for message in messages
-    ]
+    return [serialize_message(message, sender) for message, sender in messages]
 
 class ConnectionManager:
     def __init__(self):
@@ -443,14 +446,7 @@ async def conversation_socket(websocket: WebSocket, conversation_id: str):
                     message.content,
                 )
 
-                payload = {
-                    "id": message.id,
-                    "conversation_id": message.conversation_id,
-                    "sender_id": message.sender_id,
-                    "content": message.content,
-                    "message_type": message.message_type,
-                    "created_at": message.created_at.isoformat()
-                }
+                payload = serialize_message(message, user)
 
             await manager.broadcast(conversation_id, payload)
 
