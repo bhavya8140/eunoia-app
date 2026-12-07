@@ -16,7 +16,7 @@ EMOTION_TERMS = {
     "anger": {"angry", "furious", "rage", "raging", "mad", "pissed", "hate", "hateful", "enraged", "fucking", "fuck", "shit", "wtf"},
     "annoyance": {"annoyed", "irritated", "frustrated", "fed", "upset", "sick", "infuriating", "annoying", "irritating"},
     "disapproval": {"wrong", "unacceptable", "ridiculous", "disagree", "disrespectful", "disgusting", "idiotic", "stupid"},
-    "disgust": {"disgusting", "gross", "repulsive", "awful", " vile"},
+    "disgust": {"disgusting", "gross", "repulsive", "awful", "vile"},
     "sadness": {"sad", "hurt", "cry", "lonely", "miserable", "heartbroken"},
     "nervousness": {"nervous", "anxious", "worried", "uncertain", "overwhelmed"},
     "fear": {"scared", "afraid", "terrified", "fearful", "unsafe"},
@@ -102,6 +102,8 @@ class LightweightNLPAnalyzer:
         identity_positions = [i for i in _matches(tokens, IDENTITY_ATTACK_TERMS) if not _negated(tokens, i)]
 
         insult = _signal_score(tokens, INSULT_TERMS, base=0.68, repeat=0.10, maximum=0.94)
+        if any(re.search(pattern, normalized) for pattern in PHRASE_PATTERNS["insult"]):
+            insult = max(insult, 0.76)
         if insult_positions and _directed_at_person(tokens, insult_positions):
             insult = min(0.98, insult + 0.12)
 
