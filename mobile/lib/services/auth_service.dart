@@ -156,7 +156,7 @@ class AuthService {
       // Keep tokens and let the app offer a retry. Clear them only when the
       // server explicitly rejects the refresh token.
       if (e.message == 'Your session expired. Please log in again.') {
-        await clearTokens();
+        await ApiService.clearTokens();
         return null;
       }
       rethrow;
