@@ -86,8 +86,8 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         builder: (context) => AlertDialog(
           title: const Text('Turn off AI analysis?'),
           content: const Text(
-            'Turning this off also deletes your stored AI insights. '
-            'Your messages and conversations will not be deleted.',
+            'Turning this off stops future AI analysis. '
+            'Previously saved insights remain available; your messages are unchanged.',
           ),
           actions: [
             TextButton(
@@ -174,8 +174,8 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                   ),
                   const SizedBox(height: 16),
                   const Text(
-                    'Turning off AI analysis deletes your stored insights. '
-                    'It does not delete your messages or account.',
+                    'Turning off AI analysis stops future analysis. '
+                    'Existing insights are preserved; messages and account remain unchanged.',
                     style: TextStyle(fontSize: 12),
                   ),
                   if (_error != null) ...[

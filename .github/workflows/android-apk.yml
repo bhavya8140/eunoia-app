@@ -1,0 +1,121 @@
+name: Build Eunoia Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - eunoia-production-fixes
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Generate official Eunoia Android launcher icons
+        run: |
+          npm install --prefix /tmp/eunoia-icon-tools sharp
+          NODE_PATH=/tmp/eunoia-icon-tools/node_modules node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const sharp = require('sharp');
+          (async () => {
+            const source = 'assets/eunoia-icon.svg';
+            const icons = [
+              ['mipmap-mdpi', 48],
+              ['mipmap-hdpi', 72],
+              ['mipmap-xhdpi', 96],
+              ['mipmap-xxhdpi', 144],
+              ['mipmap-xxxhdpi', 192]
+            ];
+            for (const [folder, size] of icons) {
+              const output = path.join('android/app/src/main/res', folder, 'ic_launcher.png');
+              fs.mkdirSync(path.dirname(output), { recursive: true });
+              await sharp(source).resize(size, size).png().toFile(output);
+            }
+          })().catch(error => { console.error(error); process.exit(1); });
+          NODE
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      # Keep the CI debug certificate stable so this demo release remains
+      # installable as an update to the currently tested APK and keeps its OAuth SHA-1.
+      - name: Restore stable Android signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: eunoia-android-debug-keystore-v1
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run Flutter tests
+        run: |
+          if [ -d test ]; then
+            flutter test
+          else
+            echo "No Flutter test directory exists yet; skipping automated tests."
+          fi
+
+      # Build an optimized universal APK (not a debug APK) for direct phone installation.
+      - name: Build optimized release APK
+        run: flutter build apk --release --target-platform android-arm64,android-arm
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          "$AAPT" dump badging "$APK" | tee /tmp/eunoia-apk-badging.txt
+          grep -q "package: name='com.vijinx.eunoia'" /tmp/eunoia-apk-badging.txt
+          grep -q "sdkVersion:'23'" /tmp/eunoia-apk-badging.txt
+
+      - name: Print APK signing certificate fingerprints
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner was not found in the Android SDK build-tools."
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Report APK size
+        run: ls -lh build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish official Android APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v1.0.2
+          name: Eunoia for Android v1.0.2
+          body: |
+            Eunoia Android v1.0.2 release. Universal APK built for ARM64 and ARM devices, with APK archive and package metadata validation.
+            Install the APK on Android 6.0 or later.
+          files: mobile/build/app/outputs/flutter-apk/app-release.apk
+          overwrite_files: true
+          make_latest: false
+
+      - name: Upload optimized APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eunoia-android-release-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

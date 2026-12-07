@@ -1,3 +1,12 @@
+import os
+import re
+import secrets
+import asyncio
+from pathlib import Path
+
+from dotenv import load_dotenv
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
@@ -11,6 +20,7 @@ from app.models import User, RefreshSession, AnalysisPreference
 from app.schemas import (
     RegisterRequest,
     LoginRequest,
+    GoogleAuthRequest,
     UserResponse,
     TokenResponse,
     RefreshRequest,
@@ -24,6 +34,9 @@ from app.security import (
     decode_refresh_token,
     hash_refresh_token,
 )
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -95,7 +108,7 @@ async def register(
         db.add(
             AnalysisPreference(
                 user_id=user.id,
-                analysis_enabled=True,
+                analysis_enabled=False,
                 retention_days=30,
             )
         )
@@ -140,6 +153,75 @@ async def login(
         )
 
     return await _issue_token_pair(user, db)
+
+
+
+
+async def _generate_google_username(email: str, db: AsyncSession) -> str:
+    base = re.sub(r"[^a-z0-9_]", "_", email.split("@")[0].lower()).strip("_")
+    base = (base if len(base) >= 3 else "user_" + base)[:45] or "user"
+    username = base
+    suffix = 1
+    while True:
+        result = await db.execute(select(User).where(User.username == username))
+        if result.scalar_one_or_none() is None:
+            return username
+        tail = f"_{suffix}"
+        username = base[:50 - len(tail)] + tail
+        suffix += 1
+
+
+@router.post("/google", response_model=TokenResponse)
+async def google_login(data: GoogleAuthRequest, db: AsyncSession = Depends(get_db)):
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=503, detail="Google authentication is not configured")
+    try:
+        claims = await asyncio.to_thread(
+            id_token.verify_oauth2_token,
+            data.id_token,
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID,
+        )
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired Google ID token")
+
+    google_sub = claims.get("sub")
+    email = (claims.get("email") or "").lower().strip()
+    if not google_sub or not email or claims.get("email_verified") is not True:
+        raise HTTPException(status_code=401, detail="Google account email is not verified")
+
+    result = await db.execute(select(User).where(User.google_sub == google_sub))
+    user = result.scalar_one_or_none()
+
+    if user is None:
+        result = await db.execute(select(User).where(User.email == email))
+        user = result.scalar_one_or_none()
+        if user is not None:
+            if user.google_sub and user.google_sub != google_sub:
+                raise HTTPException(status_code=409, detail="This Eunoia account is linked to another Google account")
+            user.google_sub = google_sub
+
+    if user is None:
+        username = await _generate_google_username(email, db)
+        user = User(
+            email=email,
+            username=username,
+            display_name=(claims.get("name") or email.split("@")[0]).strip()[:100],
+            google_sub=google_sub,
+            hashed_password=hash_password(secrets.token_urlsafe(48)),
+        )
+        db.add(user)
+        await db.flush()
+        db.add(AnalysisPreference(user_id=user.id, analysis_enabled=False, retention_days=30))
+
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="This Eunoia account is inactive")
+
+    try:
+        return await _issue_token_pair(user, db)
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Unable to link this Google account. Please try again.")
 
 
 @router.post("/refresh", response_model=TokenResponse)

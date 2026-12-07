@@ -1,7 +1,7 @@
 name: mobile
 description: Eunoia communication platform
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: ^3.14.0
@@ -13,6 +13,7 @@ dependencies:
   shared_preferences: ^2.3.2
   cupertino_icons: ^1.0.8
   web_socket_channel: ^3.0.3
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,7 @@
 fastapi
 uvicorn[standard]
 sqlalchemy
+greenlet
 aiosqlite
 pydantic
 pydantic-settings
@@ -11,9 +12,11 @@ email-validator
 pytest
 pytest-asyncio
 httpx
+requests
 sentencepiece
 torch
 transformers
 groq
 python-dotenv
 asyncpg
+google-auth==2.63.1

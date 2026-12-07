@@ -352,13 +352,22 @@ async def add_channel_member(
             detail="Channel conversation not found"
         )
 
+    # Channel invitations are email-only. Normalize whitespace and casing,
+    # then require an exact match to the registered account email.
+    invite_email = data.email.strip().casefold()
+    if not invite_email or "@" not in invite_email:
+        raise HTTPException(status_code=422, detail="Enter the email address registered to the Eunoia account.")
+
     result = await db.execute(
-        select(User).where(func.lower(User.email) == data.email.strip().lower())
+        select(User).where(func.lower(User.email) == invite_email)
     )
     new_user = result.scalar_one_or_none()
 
     if new_user is None or not new_user.is_active:
-        raise HTTPException(status_code=404, detail="No Eunoia account found with this email.")
+        raise HTTPException(
+            status_code=404,
+            detail="No active Eunoia account is registered with that email. Ask the person to confirm the email they used to create their Eunoia account."
+        )
 
     result = await db.execute(
         select(ConversationMember).where(
@@ -530,6 +539,47 @@ async def remove_channel_member(
         "channel_id": channel_id,
         "user_id": member_user_id
     }
+
+@router.delete("/{workspace_id}/channels/{channel_id}")
+async def delete_channel(
+    workspace_id: str,
+    channel_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Only channel managers can permanently delete a channel.
+    await require_channel_manager(db, workspace_id, channel_id, current_user.id)
+
+    result = await db.execute(
+        select(Channel).where(
+            Channel.id == channel_id,
+            Channel.workspace_id == workspace_id
+        )
+    )
+    channel = result.scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    result = await db.execute(
+        select(Conversation).where(Conversation.channel_id == channel_id)
+    )
+    conversation = result.scalar_one_or_none()
+    if conversation is not None:
+        await db.execute(delete(MessageAnalysis).where(
+            MessageAnalysis.conversation_id == conversation.id
+        ))
+        await db.execute(delete(Message).where(
+            Message.conversation_id == conversation.id
+        ))
+        await db.execute(delete(ConversationMember).where(
+            ConversationMember.conversation_id == conversation.id
+        ))
+        await db.delete(conversation)
+
+    await db.delete(channel)
+    await db.commit()
+    return {"success": True, "channel_id": channel_id, "message": "Channel deleted"}
+
 
 @router.post("/{workspace_id}/channels/{channel_id}/leave")
 async def leave_channel(

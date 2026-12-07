@@ -37,6 +37,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _loading = false;
   bool _obscurePassword = true;
   String? _error;
+  String? _success;
 
   @override
   void dispose() {
@@ -47,24 +48,53 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-
+  Future<void> _googleSignIn() async {
     setState(() {
       _loading = true;
       _error = null;
     });
 
     try {
-      late UserModel user;
+      final user = await AuthService.googleLogin();
+      if (!mounted) return;
+      widget.onAuthenticated(user);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+      _success = null;
+    });
+
+    try {
+      late UserModel user;
       if (_isRegister) {
-        user = await AuthService.register(
+        await AuthService.register(
           email: _emailController.text,
           username: _usernameController.text,
           displayName: _displayNameController.text,
           password: _passwordController.text,
         );
+
+        if (!mounted) return;
+        setState(() {
+          _isRegister = false;
+          _success = 'Account created successfully. Please log in now.';
+          _passwordController.clear();
+          _obscurePassword = true;
+        });
+        return;
       } else {
         user = await AuthService.login(
           usernameOrEmail: _emailController.text,
@@ -332,6 +362,28 @@ class _AuthScreenState extends State<AuthScreen> {
                               },
                             ),
 
+                            if (_success != null) ...[
+                              const SizedBox(height: 15),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF20352B),
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                    color: const Color(0xFF78C99B).withValues(alpha: 0.3),
+                                  ),
+                                ),
+                                child: Text(
+                                  _success!,
+                                  style: const TextStyle(
+                                    color: Color(0xFF78C99B),
+                                    fontSize: 12,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+
                             if (_error != null) ...[
                               const SizedBox(height: 15),
                               Container(
@@ -406,6 +458,34 @@ class _AuthScreenState extends State<AuthScreen> {
 
                             const SizedBox(height: 17),
 
+                            SizedBox(
+                              height: 49,
+                              child: OutlinedButton.icon(
+                                onPressed: _loading ? null : _googleSignIn,
+                                icon: const Icon(
+                                  Icons.g_mobiledata_rounded,
+                                  size: 27,
+                                  color: _text,
+                                ),
+                                label: const Text(
+                                  'Continue with Google',
+                                  style: TextStyle(
+                                    color: _text,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(color: _border),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 17),
+
                             Row(
                               children: [
                                 const Expanded(
@@ -439,6 +519,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                       setState(() {
                                         _isRegister = !_isRegister;
                                         _error = null;
+                                        _success = null;
                                         _obscurePassword = true;
                                         _formKey.currentState?.reset();
                                       });
