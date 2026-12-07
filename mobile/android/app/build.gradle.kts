@@ -16,16 +16,24 @@ android {
 
     defaultConfig {
         applicationId = "com.vijinx.eunoia"
-        // Explicitly support modern Android devices while retaining compatibility with older phones.
-        minSdk = 34
+        // Broaden install compatibility; Android 15 remains supported.
+        minSdk = 24
         targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    // Ensure the release APK has both legacy and modern signing blocks,
+    // for compatibility with Android package installers across devices.
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     buildTypes {
         release {
-            // Release signing must be configured before publishing a store-ready APK.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
