@@ -45,11 +45,12 @@ def rewrite_message(text: str, tone: str = "calm") -> str:
     system_prompt = (
         "You are Eunoia, a private communication-writing assistant. "
         f"Rewrite the user's draft in a {allowed_tones[tone]} tone. "
-        "Preserve the original meaning, facts, concerns, boundaries, "
-        "and emotional intent. Do not invent facts, promises, apologies, "
-        "or commitments. Do not erase legitimate frustration or make the "
-        "message submissive. Keep the result natural and close to the "
-        "original length. Return only the rewritten message."
+        "Preserve every substantive point, fact, question, request, deadline, "
+        "boundary, and the original emotional intent. Do not summarize, omit "
+        "concerns, invent facts, promises, apologies, or commitments, or make "
+        "the message submissive. Keep the result close to the original length. "
+        "If the draft is already calm, make only minimal edits. Return only "
+        "the rewritten message."
     )
 
     response = _get_client().chat.completions.create(
@@ -59,11 +60,40 @@ def rewrite_message(text: str, tone: str = "calm") -> str:
             {"role": "user", "content": "Rewrite this draft:\n" + text},
         ],
         temperature=0.3,
-        max_completion_tokens=350,
+        max_completion_tokens=600,
     )
 
     result = response.choices[0].message.content
     if not result or not result.strip():
         raise RuntimeError("The rewriting service returned an empty result.")
 
-    return result.strip()
+    rewritten = result.strip().strip('"')
+    # Never replace a meaningful draft with an aggressively shortened summary.
+    minimum_length = max(12, int(len(text) * 0.60))
+    if len(text) >= 40 and len(rewritten) < minimum_length:
+        retry = _get_client().chat.completions.create(
+            model=MODEL_NAME,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Rewrite the draft in the requested tone. Preserve all "
+                        "meaningful details, requests, facts, and boundaries. "
+                        "Do not summarize or shorten it substantially. Return "
+                        "only the rewritten message."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": f"Tone: {tone}. Keep all substantive detail:\n{text}",
+                },
+            ],
+            temperature=0.2,
+            max_completion_tokens=600,
+        )
+        retry_text = retry.choices[0].message.content
+        if retry_text and len(retry_text.strip()) >= minimum_length:
+            rewritten = retry_text.strip().strip('"')
+        else:
+            rewritten = text
+    return rewritten

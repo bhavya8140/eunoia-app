@@ -75,6 +75,9 @@ def analyze_conversation(
     if recent_conflict_count >= 2 and (current_conflict or current_dismissive):
         contextual_adjustment += 8
         contextual_signals.append("repeated_recent_conflict")
+    elif recent_conflict_count >= 1 and current_conflict:
+        contextual_adjustment += 5
+        contextual_signals.append("conflict_reply_after_conflict")
     elif recent_conflict_count >= 1 and current_dismissive:
         contextual_adjustment += 5
         contextual_signals.append("dismissive_reply_after_conflict")

@@ -109,3 +109,17 @@ def test_neutral_message_is_not_escalated_by_unrelated_context():
         ],
     )
     assert result["contextual_adjustment"] == 0
+
+
+def test_conflict_reply_uses_recent_context():
+    result = analyze_conversation(
+        current_score=30,
+        history=[20, 25],
+        message_text="You never listen to what I am saying.",
+        history_messages=[
+            {"sender_id": "a", "content": "You are being useless."},
+            {"sender_id": "b", "content": "I am trying to explain the issue."},
+        ],
+    )
+    assert result["contextual_adjustment"] > 0
+    assert "conflict_reply_after_conflict" in result["contextual_signals"]
