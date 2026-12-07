@@ -1,0 +1,52 @@
+name: Build Eunoia Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - eunoia-production-fixes
+    paths:
+      - "mobile/**"
+      - ".github/workflows/build-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Eunoia production fixes
+        uses: actions/checkout@v4
+        with:
+          ref: eunoia-production-fixes
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Verify Flutter and Android build tools
+        run: flutter doctor -v
+
+      - name: Resolve dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Analyze Flutter app
+        working-directory: mobile
+        run: flutter analyze
+
+      - name: Build universal release APK
+        working-directory: mobile
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eunoia-android-release-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
