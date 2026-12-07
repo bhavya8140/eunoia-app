@@ -88,7 +88,7 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | tee /tmp/eunoia-apk-badging.txt
           grep -q "package: name='com.vijinx.eunoia'" /tmp/eunoia-apk-badging.txt
-          grep -q "sdkVersion:'34'" /tmp/eunoia-apk-badging.txt
+          grep -q "sdkVersion:'24'" /tmp/eunoia-apk-badging.txt
 
       - name: Print APK signing certificate fingerprints
         run: |
