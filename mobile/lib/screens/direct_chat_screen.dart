@@ -8,6 +8,8 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../config/api_config.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../services/intelligence_service.dart';
+import '../services/privacy_service.dart';
 
 const Color _bg = Color(0xFF0D0D12);
 const Color _surface = Color(0xFF171720);
@@ -51,6 +53,13 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   bool _connecting = false;
   bool _connected = false;
   bool _sending = false;
+  bool _rewriting = false;
+  bool _analysisEnabled = false;
+  bool _insightsLoading = false;
+  String _rewriteTone = 'calm';
+  String? _insightsError;
+  Timer? _insightsRefreshTimer;
+  List<Map<String, dynamic>> _insightRecords = [];
 
   String? _error;
 
@@ -86,6 +95,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       });
 
       _scrollToBottom();
+      _loadInsights();
       await _connectWebSocket();
     } catch (e) {
       if (!mounted) return;
@@ -131,7 +141,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             if (decoded is Map) {
               final payload = Map<String, dynamic>.from(decoded);
 
-              if (payload['type'] == 'analysis_ready') return;
+              if (payload['type'] == 'analysis_ready') {
+                if (payload['user_id']?.toString() == widget.currentUserId && _analysisEnabled) {
+                  _loadInsights();
+                }
+                return;
+              }
 
               _addMessage(payload);
             }
@@ -336,6 +351,156 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     );
   }
 
+
+  void _startInsightsAutoRefresh() {
+    if (_insightsRefreshTimer != null || !_analysisEnabled) return;
+    _insightsRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && _analysisEnabled && !_insightsLoading) _loadInsights();
+    });
+  }
+
+  Future<void> _loadInsights() async {
+    if (_insightsLoading) return;
+    if (mounted) setState(() => _insightsLoading = true);
+    try {
+      final preferences = await PrivacyService.getPreferences();
+      final enabled = preferences['analysis_enabled'] == true;
+      if (!mounted) return;
+      setState(() => _analysisEnabled = enabled);
+      if (!enabled) {
+        _insightsRefreshTimer?.cancel();
+        _insightsRefreshTimer = null;
+        setState(() {
+          _insightRecords = [];
+          _insightsError = null;
+          _insightsLoading = false;
+        });
+        return;
+      }
+      _startInsightsAutoRefresh();
+      final records = await IntelligenceService.getConversationHistory(widget.conversationId, limit: 20);
+      if (!mounted) return;
+      setState(() {
+        _insightRecords = records;
+        _insightsError = null;
+        _insightsLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _insightsError = e.toString();
+        _insightsLoading = false;
+      });
+    }
+  }
+
+  Future<void> _rewriteDraft() async {
+    final draft = _messageController.text.trim();
+    if (draft.isEmpty || _rewriting) return;
+    try {
+      final preferences = await PrivacyService.getPreferences();
+      if (preferences['analysis_enabled'] != true) {
+        if (mounted) {
+          setState(() => _analysisEnabled = false);
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Enable AI analysis in Privacy Settings to use private rewriting.'),
+          ));
+        }
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _rewriting = true);
+      final rewritten = await IntelligenceService.rewriteDraft(draft, _rewriteTone);
+      if (!mounted) return;
+      final useRewrite = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: _card,
+          title: const Text('Private AI rewrite', style: TextStyle(color: _text)),
+          content: SingleChildScrollView(
+            child: SelectableText(rewritten, style: const TextStyle(color: _text, height: 1.5)),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Keep original')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _accent, foregroundColor: _bg),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Use rewrite'),
+            ),
+          ],
+        ),
+      );
+      if (useRewrite == true && mounted) {
+        _messageController.text = rewritten;
+        _messageController.selection = TextSelection.collapsed(offset: rewritten.length);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not rewrite draft: $e')));
+    } finally {
+      if (mounted) setState(() => _rewriting = false);
+    }
+  }
+
+  Widget _metricChip(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(10), border: Border.all(color: _border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(color: _muted, fontSize: 10)),
+        const SizedBox(height: 3),
+        Text(value, style: const TextStyle(color: _text, fontWeight: FontWeight.w600, fontSize: 12)),
+      ]),
+    );
+  }
+
+  Widget _buildInsightsPanel() {
+    final latest = _insightRecords.isNotEmpty ? _insightRecords.first : null;
+    final rawAnalysis = latest?['analysis'];
+    final analysis = rawAnalysis is Map ? Map<String, dynamic>.from(rawAnalysis) : <String, dynamic>{};
+    final rawContext = analysis['conversation_context'];
+    final contextData = rawContext is Map ? Map<String, dynamic>.from(rawContext) : <String, dynamic>{};
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 5),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: _border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.psychology_outlined, color: _accent, size: 20),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('Private AI insights', style: TextStyle(color: _text, fontWeight: FontWeight.w700))),
+          IconButton(
+            tooltip: 'Refresh insights',
+            visualDensity: VisualDensity.compact,
+            onPressed: _insightsLoading ? null : _loadInsights,
+            icon: const Icon(Icons.refresh, color: _muted, size: 19),
+          ),
+        ]),
+        if (_insightsLoading) const LinearProgressIndicator(minHeight: 2, color: _accent, backgroundColor: _border),
+        if (!_analysisEnabled)
+          const Text('AI analysis is disabled. Enable it in Settings > Privacy to view private tension insights and use rewriting.', style: TextStyle(color: _muted, fontSize: 12, height: 1.45))
+        else if (_insightsError != null)
+          Text(_insightsError!, style: const TextStyle(color: _danger, fontSize: 12))
+        else if (latest == null && !_insightsLoading)
+          const Text('No analysis available yet. New messages will be analysed while AI analysis is enabled.', style: TextStyle(color: _muted, fontSize: 12, height: 1.45))
+        else if (latest != null) ...[
+          const SizedBox(height: 7),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _metricChip('Tension', '${latest['tension_score'] ?? 'N/A'}/100'),
+            _metricChip('Level', latest['tension_level']?.toString() ?? 'Unknown'),
+            _metricChip('Trend', contextData['trend']?.toString() ?? 'N/A'),
+          ]),
+          if ((contextData['explanation']?.toString() ?? '').isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(contextData['explanation'].toString(), style: const TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+          ],
+          const SizedBox(height: 5),
+          const Text('Only you can see these insights.', style: TextStyle(color: _accent, fontSize: 11)),
+        ],
+      ]),
+    );
+  }
+
   Widget _buildEmptyState() {
     return Center(
       child: Padding(
@@ -430,86 +595,71 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   Widget _buildComposer() {
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 10, 13, 12),
-      decoration: const BoxDecoration(
-        color: _surface,
-        border: Border(top: BorderSide(color: _border)),
-      ),
+      decoration: const BoxDecoration(color: _surface, border: Border(top: BorderSide(color: _border))),
       child: SafeArea(
         top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _messageController,
-                minLines: 1,
-                maxLines: 5,
-                textCapitalization: TextCapitalization.sentences,
-                onSubmitted: (_) => _sendMessage(),
-                style: const TextStyle(
-                  color: _text,
-                  fontSize: 14,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Write a message...',
-                  hintStyle: const TextStyle(
-                    color: _muted,
-                    fontSize: 13,
-                  ),
-                  filled: true,
-                  fillColor: _card,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 17,
-                    vertical: 13,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: const BorderSide(color: _border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: const BorderSide(color: _border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: const BorderSide(color: _accent),
-                  ),
-                ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_analysisEnabled) ...[
+            Row(children: [
+              const Icon(Icons.auto_awesome_outlined, color: _accent, size: 17),
+              const SizedBox(width: 7),
+              const Text('Rewrite tone', style: TextStyle(color: _muted, fontSize: 12)),
+              const SizedBox(width: 8),
+              Expanded(child: DropdownButtonHideUnderline(child: DropdownButton<String>(
+                value: _rewriteTone,
+                isDense: true,
+                dropdownColor: _card,
+                style: const TextStyle(color: _text, fontSize: 12),
+                items: const [
+                  DropdownMenuItem(value: 'calm', child: Text('Calm')),
+                  DropdownMenuItem(value: 'professional', child: Text('Professional')),
+                  DropdownMenuItem(value: 'empathetic', child: Text('Empathetic')),
+                ],
+                onChanged: _rewriting ? null : (value) { if (value != null) setState(() => _rewriteTone = value); },
+              ))),
+              TextButton.icon(
+                onPressed: _rewriting ? null : _rewriteDraft,
+                icon: _rewriting ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: _accent)) : const Icon(Icons.auto_awesome, size: 16),
+                label: Text(_rewriting ? 'Rewriting...' : 'Rewrite privately', style: const TextStyle(fontSize: 11)),
+                style: TextButton.styleFrom(foregroundColor: _accent, padding: const EdgeInsets.symmetric(horizontal: 7)),
               ),
-            ),
-            const SizedBox(width: 9),
-            SizedBox(
-              height: 46,
-              width: 46,
-              child: IconButton.filled(
-                onPressed: _sending ? null : _sendMessage,
-                style: IconButton.styleFrom(
-                  backgroundColor: _accent,
-                  foregroundColor: _bg,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                ),
-                icon: _sending
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: _bg,
-                        ),
-                      )
-                    : const Icon(Icons.arrow_upward_rounded, size: 21),
-              ),
-            ),
+            ]),
+            const SizedBox(height: 7),
           ],
-        ),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(child: TextField(
+              controller: _messageController,
+              minLines: 1,
+              maxLines: 5,
+              textCapitalization: TextCapitalization.sentences,
+              onSubmitted: (_) => _sendMessage(),
+              style: const TextStyle(color: _text, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Write a message...',
+                hintStyle: const TextStyle(color: _muted, fontSize: 13),
+                filled: true,
+                fillColor: _card,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 13),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: _border)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: _border)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: _accent)),
+              ),
+            )),
+            const SizedBox(width: 9),
+            SizedBox(height: 46, width: 46, child: IconButton.filled(
+              onPressed: _sending ? null : _sendMessage,
+              style: IconButton.styleFrom(backgroundColor: _accent, foregroundColor: _bg, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+              icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _bg)) : const Icon(Icons.arrow_upward_rounded, size: 21),
+            )),
+          ]),
+        ]),
       ),
     );
   }
 
   @override
   void dispose() {
+    _insightsRefreshTimer?.cancel();
     _subscription?.cancel();
     _socket?.sink.close();
     _messageController.dispose();
@@ -661,6 +811,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 ],
               ),
             ),
+          _buildInsightsPanel(),
           Expanded(
             child: _loading
                 ? const Center(
