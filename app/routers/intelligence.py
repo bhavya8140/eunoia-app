@@ -7,7 +7,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import AnalysisPreference, MessageAnalysis
+from app.models import AnalysisPreference, Conversation, ConversationMember, MessageAnalysis
 from app.routers.auth import get_current_user
 from app.ai.rewrite import rewrite_message
 
@@ -41,26 +41,62 @@ async def get_intelligence_history(
     await require_analysis_enabled(db, current_user.id)
     limit = max(1, min(limit, 50))
 
+    conversation_result = await db.execute(
+        select(Conversation).where(Conversation.id == conversation_id)
+    )
+    if conversation_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    member_result = await db.execute(
+        select(ConversationMember.user_id).where(
+            ConversationMember.conversation_id == conversation_id
+        )
+    )
+    member_ids = set(member_result.scalars().all())
+    if current_user.id not in member_ids:
+        raise HTTPException(status_code=403, detail="Conversation access denied")
+
+    enabled_result = await db.execute(
+        select(AnalysisPreference.user_id).where(
+            AnalysisPreference.user_id.in_(member_ids),
+            AnalysisPreference.analysis_enabled.is_(True),
+        )
+    )
+    enabled_member_ids = set(enabled_result.scalars().all())
+    if enabled_member_ids != member_ids:
+        return {
+            "conversation_id": conversation_id,
+            "sharing_status": "awaiting_member_consent",
+            "member_count": len(member_ids),
+            "enabled_member_count": len(enabled_member_ids),
+            "records": [],
+        }
+
     result = await db.execute(
         select(MessageAnalysis)
         .where(
             MessageAnalysis.conversation_id == conversation_id,
-            MessageAnalysis.user_id == current_user.id,
+            MessageAnalysis.tension_data.contains('"analysis_scope": "shared_conversation"'),
         )
         .order_by(desc(MessageAnalysis.created_at))
         .limit(limit)
     )
-
     records = result.scalars().all()
 
     return {
         "conversation_id": conversation_id,
+        "sharing_status": "shared",
+        "member_count": len(member_ids),
         "records": [
             {
                 "message_id": record.message_id,
                 "tension_score": record.tension_score,
                 "tension_level": record.tension_level,
-                "analysis": json.loads(record.tension_data),
+                "analysis": {
+                    key: value
+                    for key, value in json.loads(record.tension_data).items()
+                    if key != "private_intervention"
+                },
                 "created_at": record.created_at,
             }
             for record in records

@@ -43,14 +43,12 @@ async def _run_private_analysis(message_id, conversation_id, user_id, content):
         message_content=content,
     )
 
-    # Send a notification only to the account whose analysis was generated.
     if result.get("status") == "analyzed":
-        await manager.send_to_user(
+        await manager.broadcast(
             conversation_id,
-            user_id,
             {
                 "type": "analysis_ready",
-                "user_id": user_id,
+                "visibility": "shared",
                 "message_id": message_id,
             },
         )
